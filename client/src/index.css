@@ -1,0 +1,450 @@
+@import "tailwindcss";
+
+@theme {
+  /* Body copy (descriptions, reviews, helper text): softer and easier to read in longer lines */
+  --font-body: "Nunito Sans", "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-sans: "Plus Jakarta Sans", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  /* Brand teal, light → deep */
+  --color-brand-50: #effcf9;
+  --color-brand-100: #c9f5ec;
+  --color-brand-200: #94eadb;
+  --color-brand-300: #58d6c4;
+  --color-brand-400: #2bbbab;
+  --color-brand-500: #14a093;
+  --color-brand-600: #0d8079;
+  --color-brand-700: #0f6762;
+  --color-brand-800: #115250;
+  --color-brand-900: #124443;
+  --color-brand-950: #042928;
+
+  /* Teal-tinted neutrals: used instead of plain grey so every surface carries the brand hue */
+  --color-mist-50: #f3f9f8;
+  --color-mist-100: #e5f0ee;
+  --color-mist-200: #d1e3e0;
+  --color-mist-300: #b0cac6;
+  --color-mist-400: #86a7a2;
+  --color-mist-500: #628680;
+  --color-mist-600: #4b6b66;
+  --color-mist-700: #3c5753;
+  --color-mist-800: #304644;
+  --color-mist-900: #263937;
+
+  /* Accent: mint / aqua-green, a close neighbour of the brand teal so the page stays one colour family */
+  --color-accent-50: #effdf8;
+  --color-accent-100: #d3f8ea;
+  --color-accent-200: #a8f0d6;
+  --color-accent-300: #6fe3bd;
+  --color-accent-400: #3ecfa3;
+  --color-accent-500: #1fb488;
+  --color-accent-600: #12916d;
+  --color-accent-700: #117459;
+  --color-accent-800: #125c48;
+  --color-accent-900: #114b3c;
+
+  --color-ink: #0c2e2c; /* deep teal instead of black */
+}
+
+@utility card {
+  background-color: rgb(255 255 255 / 0.78);
+  border: 1px solid rgb(201 245 236 / 0.9);
+  border-radius: 1.25rem;
+  box-shadow:
+    0 1px 2px rgb(15 103 98 / 0.05),
+    0 12px 32px -16px rgb(15 103 98 / 0.22);
+  backdrop-filter: blur(10px);
+}
+
+@utility btn-primary {
+  background-image: linear-gradient(135deg, var(--color-brand-400), var(--color-brand-700));
+  color: white;
+  box-shadow: 0 8px 20px -8px rgb(13 128 121 / 0.7);
+  transition: filter 150ms, transform 150ms, box-shadow 150ms;
+  &:hover:not(:disabled) {
+    filter: brightness(1.07);
+    box-shadow: 0 12px 24px -10px rgb(13 128 121 / 0.8);
+  }
+  &:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+}
+
+@utility field {
+  background-color: rgb(255 255 255 / 0.9);
+  border-radius: 0.85rem;
+  box-shadow: inset 0 0 0 1px var(--color-mist-200);
+  transition: box-shadow 150ms, background-color 150ms;
+  &:hover {
+    box-shadow: inset 0 0 0 1px var(--color-brand-300);
+  }
+  &:has(:disabled) {
+    background-color: rgb(229 240 238 / 0.45); /* mist-100, faint: reads as "locked" */
+    box-shadow: inset 0 0 0 1px var(--color-mist-100);
+  }
+  &:focus-within {
+    background-color: white;
+    box-shadow:
+      inset 0 0 0 1.5px var(--color-brand-500),
+      0 0 0 4px rgb(20 160 147 / 0.14);
+  }
+}
+
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  @apply text-ink antialiased;
+  background-color: #eef7f5;
+  background-image:
+    radial-gradient(900px 520px at 100% -8%, rgb(43 187 171 / 0.18), transparent 65%),
+    radial-gradient(700px 480px at -5% 105%, rgb(62 207 163 / 0.12), transparent 60%),
+    radial-gradient(600px 400px at 45% 40%, rgb(201 245 236 / 0.35), transparent 70%);
+  background-attachment: fixed;
+}
+
+/* Home page reviews strip: scrolls slowly, pauses on hover, and stays still for reduced motion. */
+@keyframes marquee {
+  to {
+    transform: translateX(calc(-50% - 0.5rem));
+  }
+}
+.marquee-track {
+  animation: marquee 60s linear infinite;
+}
+.marquee:hover .marquee-track {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  .marquee {
+    overflow-x: auto;
+  }
+  .marquee-track {
+    animation: none;
+  }
+}
+
+/* Find parking map: price markers, the searched-place pin and the details popup. */
+.spot-marker {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  cursor: pointer;
+  filter: drop-shadow(0 4px 6px rgb(4 41 40 / 0.25));
+}
+.spot-marker__pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px 5px 7px;
+  border-radius: 999px;
+  background: #fff;
+  border: 2px solid var(--color-brand-500);
+  color: var(--color-brand-800);
+  font: 800 13px/1 var(--font-sans);
+  white-space: nowrap;
+  transition: transform 150ms, background-color 150ms, color 150ms;
+}
+.spot-marker__pill small {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--color-mist-500);
+}
+.spot-marker__dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  box-shadow: 0 0 0 2px #fff;
+}
+.spot-marker__tip {
+  width: 10px;
+  height: 10px;
+  margin-top: -6px;
+  background: #fff;
+  border-right: 2px solid var(--color-brand-500);
+  border-bottom: 2px solid var(--color-brand-500);
+  transform: rotate(45deg);
+}
+.spot-marker[data-state='booked'] .spot-marker__pill {
+  background: var(--color-mist-100);
+  border-color: var(--color-mist-300);
+  color: var(--color-mist-500);
+  font-size: 12px;
+}
+.spot-marker[data-state='booked'] .spot-marker__tip {
+  background: var(--color-mist-100);
+  border-color: var(--color-mist-300);
+}
+.spot-marker[data-active] .spot-marker__pill {
+  transform: scale(1.12);
+  background: var(--color-brand-700);
+  border-color: var(--color-brand-800);
+  color: #fff;
+}
+.spot-marker[data-active] .spot-marker__pill small {
+  color: var(--color-brand-100);
+}
+.spot-marker[data-active] .spot-marker__tip {
+  background: var(--color-brand-700);
+  border-color: var(--color-brand-800);
+}
+
+.search-pin {
+  position: relative;
+  width: 22px;
+  height: 22px;
+}
+.search-pin__dot,
+.search-pin__pulse {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+}
+.search-pin__dot {
+  background: var(--color-accent-500);
+  border: 4px solid #fff;
+  box-shadow: 0 2px 8px rgb(4 41 40 / 0.35);
+}
+.search-pin__pulse {
+  background: var(--color-accent-400);
+  animation: search-pulse 2s ease-out infinite;
+}
+@keyframes search-pulse {
+  from {
+    transform: scale(1);
+    opacity: 0.6;
+  }
+  to {
+    transform: scale(3.2);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .search-pin__pulse {
+    animation: none;
+  }
+}
+
+.spot-popup .maplibregl-popup-content {
+  padding: 0;
+  border-radius: 1rem;
+  box-shadow: 0 20px 48px -12px rgb(4 41 40 / 0.35);
+  overflow: hidden;
+}
+.spot-popup.maplibregl-popup-anchor-bottom .maplibregl-popup-tip {
+  border-top-color: #fff;
+}
+.spot-popup.maplibregl-popup-anchor-top .maplibregl-popup-tip {
+  border-bottom-color: #fff;
+}
+
+/* "5 km" / "10 km" tags on the search-area circles (Find parking map). Click one to pick that area. */
+.area-label {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--color-brand-700);
+  font: 700 11px/1.2 var(--font-sans);
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 0 0 1.5px var(--color-brand-300), 0 2px 8px rgb(4 41 40 / 0.2);
+  transition: background 0.15s, color 0.15s;
+}
+.area-label:hover {
+  background: var(--color-brand-50);
+}
+.area-label[data-active] {
+  background: var(--color-brand-700);
+  color: #fff;
+  box-shadow: 0 0 0 1.5px var(--color-brand-700), 0 2px 8px rgb(4 41 40 / 0.3);
+}
+.area-label:focus-visible {
+  outline: 2px solid var(--color-brand-400);
+  outline-offset: 2px;
+}
+
+/* Walking distance and time on the route line (Find parking map). */
+.route-label {
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: var(--color-brand-800);
+  color: #fff;
+  font: 800 12px/1.2 var(--font-sans);
+  white-space: nowrap;
+  box-shadow:
+    0 0 0 2px #fff,
+    0 4px 12px rgb(4 41 40 / 0.35);
+  pointer-events: none;
+}
+
+/* Route path over the map. It sits above the price markers so they never hide it,
+   lets clicks pass through, and stays below the map controls. */
+.route-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 4;
+  pointer-events: none;
+  overflow: visible;
+}
+.route-overlay__edge,
+.route-overlay__line {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.route-overlay__edge {
+  stroke: #fff;
+  stroke-width: 9;
+}
+.route-overlay__line {
+  stroke: var(--color-brand-700);
+  stroke-width: 5;
+  stroke-dasharray: 7 9;
+}
+.maplibregl-marker:has(.route-label) {
+  z-index: 5;
+}
+.maplibregl-ctrl-top-left,
+.maplibregl-ctrl-top-right,
+.maplibregl-ctrl-bottom-left,
+.maplibregl-ctrl-bottom-right {
+  z-index: 6;
+}
+
+/* Scrolls, but without a visible scrollbar (e.g. the feature tags row on space cards). */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* Welcome screen (3D parking lot, components/welcome). The scene sets --car-at (when the car has parked);
+   the bay glow and pin are timed from that. */
+/* Tree canopies sway gently in the breeze. */
+.wl-sway {
+  transform-box: view-box;
+  animation: wlSway 3.6s ease-in-out infinite alternate;
+}
+@keyframes wlSway {
+  from {
+    transform: rotate(-1.1deg);
+  }
+  to {
+    transform: rotate(1.1deg);
+  }
+}
+.wl-bay-glow {
+  animation: wlGlow 1.2s ease-in-out infinite alternate, wlFadeOut 0.4s ease-out calc(var(--car-at) - 0.1s) forwards;
+}
+@keyframes wlGlow {
+  from {
+    opacity: 0.06;
+  }
+  to {
+    opacity: 0.3;
+  }
+}
+@keyframes wlFadeOut {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+.wl-bay-booked {
+  opacity: 0;
+  animation: wlBooked 0.5s ease-out var(--car-at) forwards;
+}
+@keyframes wlBooked {
+  to {
+    opacity: 0.16;
+  }
+}
+/* The pin bobs over the empty bay, then drops away as the car pulls in. */
+.wl-pin {
+  animation: wlPinOut 0.3s ease-in calc(var(--car-at) - 0.5s) forwards;
+}
+.wl-pin > g {
+  animation: wlBob 1s ease-in-out infinite alternate;
+}
+@keyframes wlBob {
+  from {
+    translate: 0 0;
+  }
+  to {
+    translate: 0 -8px;
+  }
+}
+@keyframes wlPinOut {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+.intro-fade {
+  animation: fadeUp 0.6s ease-out var(--d, 0s) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wl-bay-glow,
+  .wl-bay-booked,
+  .wl-pin,
+  .wl-pin > g,
+  .wl-sway,
+  .intro-fade {
+    animation-duration: 1ms;
+    animation-delay: 0s;
+    animation-iteration-count: 1;
+  }
+}
+
+/* Leaving the welcome screen for Log in: the scene zooms in gently and fades while the page fades in.
+   Only the welcome screen's links and its timed redirect ask for a view transition. */
+::view-transition-old(root) {
+  animation: wlLeave 0.8s cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+::view-transition-new(root) {
+  animation: wlArrive 0.8s cubic-bezier(0.4, 0, 0.2, 1) 0.15s both;
+}
+@keyframes wlLeave {
+  to {
+    opacity: 0;
+    transform: scale(1.06);
+    filter: blur(4px);
+  }
+}
+@keyframes wlArrive {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: 1ms;
+    animation-delay: 0s;
+  }
+}
+
+/* Cards fading in after a filter change (the --d delay staggers them slightly). */
+.filter-in {
+  animation: fadeUp 0.35s cubic-bezier(0.4, 0, 0.2, 1) var(--d, 0s) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .filter-in {
+    animation: none;
+  }
+}
