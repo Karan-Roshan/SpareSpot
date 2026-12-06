@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom'
 import DateTimePicker from '../components/DateTimePicker.jsx'
 import Icon from '../components/Icon.jsx'
 import PlaceSearch from '../components/PlaceSearch.jsx'
+import AiSearchDialog from '../components/AiSearchDialog.jsx'
+import { filtersToParams } from '../lib/aiApi.js'
 import { readJson, writeJson } from '../lib/storage.js'
 import ParkingIllustration from '../components/rent-out/ParkingIllustration.jsx'
 
@@ -169,6 +171,27 @@ function SearchCard() {
     navigate(`/search?${params}`)
   }
 
+  // AI search: the AI reads the sentence, the remembered search is updated to match, then the results open.
+  const onAiSearch = (s) => {
+    const base =
+      s.type === 'monthly' ? { type: 'monthly', start: s.start, months: String(s.months) } : { type: 'hourly', from: s.from, until: s.until }
+    const params = new URLSearchParams({ ...base, ...(s.place ? { q: s.place } : {}), ...filtersToParams(s.filters, s.summary) })
+    writeJson(SEARCH_KEY, {
+      tab: s.type,
+      place: s.place ?? place,
+      picked: null,
+      from: s.from ?? from,
+      until: s.until ?? until,
+      start: s.start ?? start,
+      months: s.months ? String(s.months) : months,
+    })
+    navigate(`/search?${params}`)
+  }
+
+  // "Search with AI" beside Park at opens a dialog where the driver describes what they need
+  // (components/AiSearchDialog.jsx). Park at itself is only for typing a location by hand.
+  const [aiOpen, setAiOpen] = useState(false)
+
   return (
     <form onSubmit={onSubmit} noValidate className="mx-auto mt-8 max-w-2xl rounded-3xl bg-white p-4 shadow-xl ring-4 shadow-brand-900/10 ring-mist-100 sm:p-6">
       <div role="tablist" className="grid grid-cols-2 gap-2">
@@ -190,17 +213,33 @@ function SearchCard() {
 
       <div className="mt-4 grid items-center gap-3 sm:grid-cols-[1fr_auto_1fr]">
       <div className="sm:col-span-3">
-        <PlaceSearch
-          value={place}
-          onChange={(v) => {
-            setPlace(v)
-            if (placeError) setPlaceError('')
-          }}
-          onSelect={setPicked}
-          error={placeError}
-          inputRef={placeRef}
-        />
+        <div className="flex items-start gap-2">
+          <div className="min-w-0 flex-1">
+            <PlaceSearch
+              value={place}
+              onChange={(v) => {
+                setPlace(v)
+                if (placeError) setPlaceError('')
+              }}
+              onSelect={setPicked}
+              error={placeError}
+              inputRef={placeRef}
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => setAiOpen(true)}
+            aria-haspopup="dialog"
+            title="Describe what you need in your own words, and AI finds it"
+            className="flex h-[3.75rem] shrink-0 items-center gap-2 rounded-xl bg-gradient-to-br from-brand-600 to-brand-800 px-3 text-sm font-bold text-white shadow-md transition hover:from-brand-500 hover:to-brand-700 disabled:opacity-70 sm:px-4"
+          >
+            <Icon name="sparkles" className="size-5" />
+            <span className="hidden sm:inline">Search with AI</span>
+            <span className="sm:hidden">AI</span>
+          </button>
+        </div>
       </div>
+      <AiSearchDialog open={aiOpen} onClose={() => setAiOpen(false)} onResult={onAiSearch} />
 
       {tab === 'hourly' ? (
         <>
@@ -232,6 +271,7 @@ function SearchCard() {
     </form>
   )
 }
+
 
 function Stars({ rating, className = 'size-4' }) {
   return (

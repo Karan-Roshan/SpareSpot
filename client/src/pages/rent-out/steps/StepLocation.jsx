@@ -4,6 +4,7 @@ import PinMap from '../../../components/rent-out/PinMap.jsx'
 import { ChoiceCards, Note, QuestionFlow } from '../../../components/rent-out/ui.jsx'
 import { INDIA_CENTER, geocodePincode } from '../../../lib/geocode.js'
 import { PHOTO_TYPES, toResizedDataUrl } from '../../../lib/image.js'
+import { writeDescription } from '../../../lib/aiApi.js'
 import { ACCESS_METHODS } from '../../../lib/listingOptions.js'
 import { DESCRIPTION_MAX, DESCRIPTION_MIN, MAX_NEARBY } from '../../../lib/listingRules.js'
 
@@ -184,6 +185,7 @@ export default function StepLocation({ draft, update }) {
                   />
                 </div>
               </label>
+              <AiDescription kind="entry" value={draft.accessNotes ?? ''} onChange={(accessNotes) => update({ accessNotes })} draft={draft} />
             </>
           ),
         },
@@ -194,7 +196,7 @@ export default function StepLocation({ draft, update }) {
           valid: description.length >= DESCRIPTION_MIN,
           body: (
             <>
-              <Description value={draft.description ?? ''} onChange={(description) => update({ description })} />
+              <Description value={draft.description ?? ''} onChange={(description) => update({ description })} draft={draft} />
               <Nearby value={draft.nearby ?? []} onChange={(nearby) => update({ nearby })} />
             </>
           ),
@@ -290,10 +292,11 @@ export default function StepLocation({ draft, update }) {
   )
 }
 
-function Description({ value, onChange }) {
+function Description({ value, onChange, draft }) {
   const length = value.trim().length
   const short = length > 0 && length < DESCRIPTION_MIN
   return (
+    <div>
     <label className="block">
       <span className="text-sm font-semibold text-mist-700">
         Description<span className="text-red-600"> *</span>
@@ -304,7 +307,7 @@ function Description({ value, onChange }) {
           value={value}
           onChange={(e) => onChange(e.target.value.slice(0, DESCRIPTION_MAX))}
           aria-required
-          placeholder="e.g. 2 covered spaces in the basement of a gated society in HSR Layout, 5 minutes from Agara Lake. Fits up to an SUV, but no tempo travellers. Guard at the gate 24 hours."
+          placeholder={'Write in your own words or as points, e.g.\n- basement, covered\n- 2 min from metro\n- SUV fits, no tempo\n- guard 24 hours'}
           className="w-full resize-y bg-transparent px-3.5 py-2.5 outline-none placeholder:text-mist-400"
         />
       </div>
@@ -312,13 +315,121 @@ function Description({ value, onChange }) {
         <span>
           {short
             ? `Write at least ${DESCRIPTION_MIN} characters (${DESCRIPTION_MIN - length} to go).`
-            : 'Mention what fits, what doesn’t, and anything that makes it easy to find.'}
+            : 'Points or your own words are fine. AI can turn them into a description below.'}
         </span>
         <span className="shrink-0 pl-3 tabular-nums">
           {value.length}/{DESCRIPTION_MAX}
         </span>
       </span>
     </label>
+    <AiDescription value={value} onChange={onChange} draft={draft} />
+    </div>
+  )
+}
+
+// Wording for the two boxes the AI writer helps with.
+const AI_WRITER = {
+  description: {
+    max: DESCRIPTION_MAX,
+    improveHint: 'Done? AI will read your points and write a friendly, easy-to-read description from them. It won’t add anything you didn’t say.',
+    emptyHint: 'Tip: just type a few points in your own words above (any language), then let AI write the description. Or let AI draft it from your listing details.',
+    improveLabel: 'Write description from my points',
+    improved: 'Your description, written by AI from your points',
+    draft: 'AI draft',
+    check: 'Check it’s all true before you use it. You can still edit it afterwards.',
+  },
+  entry: {
+    max: 500,
+    improveHint: 'Let AI turn your notes into one clear, easy-to-follow paragraph. Gate and slot numbers stay the same.',
+    improveLabel: 'Improve with AI',
+    emptyHint: 'AI can draft simple entry directions from how drivers get in. Add your gate and slot details after.',
+    improved: 'AI-improved instructions',
+    draft: 'AI draft instructions',
+    check: 'Check every gate, floor and slot number before you use it. You can still edit it afterwards.',
+  },
+}
+
+/**
+ * AI feature 3 (listing writer), used for the description and the entry instructions. The host writes in their
+ * own words first; the AI then offers a friendlier, clearer version that keeps their facts
+ * (server/src/services/aiDescription.js). With nothing written yet, it can write a first draft from the listing details.
+ * The host always chooses: "Use this" replaces their text, "Keep mine" closes the suggestion.
+ */
+function AiDescription({ value, onChange, draft, kind = 'description' }) {
+  const words = AI_WRITER[kind]
+  const [state, setState] = useState({ status: 'idle', error: '', suggestion: null })
+  const ctrl = useRef(null)
+  useEffect(() => () => ctrl.current?.abort(), [])
+  const hasText = value.trim().length >= 5
+  const loading = state.status === 'loading'
+
+  const ask = async () => {
+    ctrl.current?.abort()
+    ctrl.current = new AbortController()
+    setState({ status: 'loading', error: '', suggestion: null })
+    try {
+      const suggestion = await writeDescription(draft, hasText ? value : '', ctrl.current.signal, kind)
+      setState({ status: 'idle', error: '', suggestion })
+    } catch (err) {
+      if (err.name !== 'AbortError') setState({ status: 'idle', error: err.message, suggestion: null })
+    }
+  }
+  const use = () => {
+    onChange(state.suggestion.description.slice(0, words.max))
+    setState({ status: 'idle', error: '', suggestion: null })
+  }
+  const dismiss = () => setState({ status: 'idle', error: '', suggestion: null })
+  const s = state.suggestion
+
+  return (
+    <div className="mt-3">
+      {!s && (
+        <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-brand-50/70 p-3 ring-1 ring-brand-100">
+          <Icon name="sparkles" className="size-5 shrink-0 text-brand-600" />
+          <p className="font-body min-w-0 flex-1 text-sm text-brand-900">
+            {hasText ? words.improveHint : words.emptyHint}
+          </p>
+          <button type="button" onClick={ask} disabled={loading} className="btn-primary flex shrink-0 items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold disabled:opacity-70">
+            <Icon name={loading ? 'spinner' : 'sparkles'} className={`size-4 ${loading ? 'animate-spin' : ''}`} />
+            {loading ? 'Writing…' : hasText ? words.improveLabel : 'Write it for me'}
+          </button>
+        </div>
+      )}
+      {state.error && (
+        <p role="alert" className="mt-2 text-sm font-medium text-red-600">
+          {state.error}
+        </p>
+      )}
+      {s && (
+        <div className="rounded-2xl bg-white p-4 ring-2 ring-brand-200">
+          <p className="flex items-center gap-2 text-sm font-bold text-brand-700">
+            <Icon name="sparkles" className="size-4" /> {s.mode === 'improved' ? words.improved : words.draft}
+          </p>
+          <p className="font-body mt-2 whitespace-pre-line text-ink">{s.description}</p>
+          {s.improvements?.length > 0 && (
+            <ul className="mt-3 flex flex-wrap gap-2">
+              {s.improvements.map((i) => (
+                <li key={i} className="flex items-center gap-1 rounded-full bg-accent-50 px-2.5 py-1 text-xs font-semibold text-accent-800 ring-1 ring-accent-200">
+                  <Icon name="check" className="size-3.5" /> {i}
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="font-body mt-3 text-xs text-mist-500">{words.check}</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button type="button" onClick={use} className="btn-primary rounded-xl px-4 py-2 text-sm font-bold">
+              Use this
+            </button>
+            <button type="button" onClick={dismiss} className="rounded-xl px-4 py-2 text-sm font-bold text-mist-600 ring-1 ring-mist-200 hover:bg-mist-50">
+              {hasText ? 'Keep mine' : 'No thanks'}
+            </button>
+            <button type="button" onClick={ask} className="flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-bold text-brand-700 hover:bg-brand-50">
+              <Icon name="sparkles" className="size-4" /> Try again
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
   )
 }
 

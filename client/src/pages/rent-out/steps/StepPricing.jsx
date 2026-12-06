@@ -1,5 +1,7 @@
+import { useEffect, useRef, useState } from 'react'
 import Icon from '../../../components/Icon.jsx'
 import { ChoiceCards, Note, QuestionFlow } from '../../../components/rent-out/ui.jsx'
+import { suggestPricing } from '../../../lib/aiApi.js'
 import { HOST_COMMISSION_RATE, inr } from '../../../lib/earnings.js'
 import { CANCELLATION_POLICIES } from '../../../lib/listingOptions.js'
 import { PRICE_LABELS, suggestPrices } from '../../../lib/pricing.js'
@@ -38,11 +40,14 @@ export default function StepPricing({ draft, update }) {
           title: draft.pricingMode === 'manual' ? 'Set your prices' : 'Your suggested prices',
           subtitle:
             draft.pricingMode === 'manual'
-              ? 'We’ve filled in our suggestions — change any of them.'
+              ? draft.aiPricing?.applied
+                ? 'We’ve filled in the AI’s market prices. Change any of them.'
+                : 'We’ve filled in our suggestions. Change any of them.'
               : 'Based on your space type, vehicle size, cover and EV charger.',
           valid: pricesOk,
           body: (
             <div className="space-y-6">
+              <AiPricing draft={draft} fields={fields} update={update} />
               {draft.pricingMode === 'manual' ? (
                 <div className="space-y-3">
                   {fields.map((f) => (
@@ -125,6 +130,101 @@ function Earnings({ prices, fields, count }) {
       <p className="font-body relative mt-1 text-xs text-brand-200/80">
         {inr(gross)} minus {HOST_COMMISSION_RATE * 100}% SpareSpot commission. Paid out weekly to your UPI or bank.
       </p>
+    </div>
+  )
+}
+
+/**
+ * AI feature 2 (smart pricing): prices based on live listings near this space.
+ * The server compares nearby spaces and asks the AI for prices with reasons (server/src/services/aiPricing.js).
+ * "Use these prices" switches to your own prices, filled in with the AI's numbers, so the host can still edit them.
+ */
+function AiPricing({ draft, fields, update }) {
+  const [state, setState] = useState({ status: 'idle', error: '' })
+  const ctrl = useRef(null)
+  useEffect(() => () => ctrl.current?.abort(), [])
+  // The last answer is kept in the draft (autosaved), so it is still there after a reload.
+  const advice = draft.aiPricing?.result ?? null
+
+  const ask = async () => {
+    ctrl.current?.abort()
+    ctrl.current = new AbortController()
+    setState({ status: 'loading', error: '' })
+    try {
+      const result = await suggestPricing(draft, ctrl.current.signal)
+      update({ aiPricing: { result, applied: false } })
+      setState({ status: 'idle', error: '' })
+    } catch (err) {
+      if (err.name !== 'AbortError') setState({ status: 'idle', error: err.message })
+    }
+  }
+
+  const apply = () => update({ pricingMode: 'manual', prices: { ...draft.prices, ...advice.prices }, aiPricing: { result: advice, applied: true } })
+  const loading = state.status === 'loading'
+  const applied = draft.aiPricing?.applied && draft.pricingMode === 'manual' && fields.every((f) => Number(draft.prices?.[f]) === advice?.prices?.[f])
+
+  return (
+    <div className="rounded-3xl bg-white p-4 ring-1 ring-brand-200 sm:p-5">
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-brand-100 text-brand-700">
+          <Icon name="sparkles" className="size-5" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="font-bold text-ink">Smart pricing with AI</p>
+          <p className="font-body text-sm text-mist-600">Prices based on live parking spaces near your PIN code {draft.pincode}.</p>
+        </div>
+        <button type="button" onClick={ask} disabled={loading} className="btn-primary flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold disabled:opacity-70">
+          <Icon name={loading ? 'spinner' : 'sparkles'} className={`size-4 ${loading ? 'animate-spin' : ''}`} />
+          {loading ? 'Checking your area…' : advice ? 'Ask again' : 'Get AI price'}
+        </button>
+      </div>
+
+      {state.error && (
+        <p role="alert" className="mt-3 text-sm font-medium text-red-600">
+          {state.error}
+        </p>
+      )}
+
+      {advice && !loading && (
+        <div className="mt-4 space-y-4">
+          <div className="grid gap-3 sm:grid-cols-3">
+            {fields.map((f) => (
+              <div key={f} className="rounded-2xl bg-gradient-to-br from-brand-50 to-white p-3 ring-1 ring-brand-100">
+                <span className="text-xs font-semibold text-mist-600">{PRICE_LABELS[f].label}</span>
+                <p className="text-xl font-extrabold text-brand-800">{inr(advice.prices[f])}</p>
+                <p className="font-body text-xs text-mist-500">
+                  {advice.market?.[f] ? `Area typical ${inr(advice.market[f])}` : PRICE_LABELS[f].unit}
+                </p>
+              </div>
+            ))}
+          </div>
+          {advice.headline && <p className="font-semibold text-ink">{advice.headline}</p>}
+          {advice.reasons?.length > 0 && (
+            <ul className="font-body space-y-1.5 text-sm text-mist-700">
+              {advice.reasons.map((r) => (
+                <li key={r} className="flex gap-2">
+                  <Icon name="check" className="mt-0.5 size-4 shrink-0 text-accent-600" /> {r}
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="font-body text-xs text-mist-500">
+              Based on {advice.basedOn.count} live space{advice.basedOn.count === 1 ? '' : 's'} in {advice.basedOn.area}
+              {advice.basedOn.samePincode ? ` (${advice.basedOn.samePincode} in your PIN code)` : ''} · {advice.confidence} confidence
+            </p>
+            {applied ? (
+              <span className="flex items-center gap-1.5 text-sm font-bold text-accent-700">
+                <Icon name="checkCircle" className="size-5" /> Using these prices
+              </span>
+            ) : (
+              <button type="button" onClick={apply} className="rounded-xl bg-brand-100 px-4 py-2 text-sm font-bold text-brand-800 hover:bg-brand-200">
+                Use these prices
+              </button>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   )
 }

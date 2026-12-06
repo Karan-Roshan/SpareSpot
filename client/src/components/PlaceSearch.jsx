@@ -20,7 +20,7 @@ function Highlight({ text, query }) {
  * "Park at" input with Indian address and pincode suggestions.
  * Typing updates `value` through onChange; picking a suggestion fills the box and calls onSelect.
  */
-export default function PlaceSearch({ value, onChange, onSelect, error, inputRef, label = 'Park at', required = true }) {
+export default function PlaceSearch({ value, onChange, onSelect, error, inputRef, label = 'Park at', required = true, placeholder = 'Enter an area, landmark or pincode' }) {
   const listId = useId()
   const wrapRef = useRef(null)
   const [open, setOpen] = useState(false)
@@ -114,7 +114,7 @@ export default function PlaceSearch({ value, onChange, onSelect, error, inputRef
             aria-required="true"
             aria-invalid={!!error}
             aria-describedby={error ? 'place-error' : undefined}
-            placeholder="Enter an area, landmark or pincode"
+            placeholder={placeholder}
             className="w-full bg-transparent font-semibold text-ink outline-none placeholder:text-mist-400"
           />
         </span>

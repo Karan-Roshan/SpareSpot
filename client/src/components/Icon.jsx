@@ -15,6 +15,11 @@ import {
   BuildingStorefrontIcon,
   CalendarDaysIcon,
   CameraIcon,
+  ChatBubbleLeftRightIcon,
+  MicrophoneIcon,
+  SpeakerWaveIcon,
+  SpeakerXMarkIcon,
+  StopIcon,
   ChartBarIcon,
   CheckBadgeIcon,
   CheckCircleIcon,
@@ -154,6 +159,11 @@ const hero = {
   twoWay: ArrowsRightLeftIcon,
   oneWay: ArrowRightEndOnRectangleIcon,
   moon: MoonIcon,
+  chat: ChatBubbleLeftRightIcon,
+  mic: MicrophoneIcon,
+  speaker: SpeakerWaveIcon,
+  mute: SpeakerXMarkIcon,
+  stop: StopIcon,
 }
 
 export default function Icon({ name, className = 'size-5' }) {

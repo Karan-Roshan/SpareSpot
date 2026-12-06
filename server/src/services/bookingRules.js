@@ -6,6 +6,15 @@ export const DRIVER_FEE = 10
 export const MIN_BOOKING_MINUTES = 30
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000
 
+// Hours before the start that each cancellation policy allows a free cancellation (null: never refunded).
+export const FREE_CANCEL_HOURS = { flexible: 1, moderate: 24, strict: null }
+
+/** Would cancelling now give a full refund? Same rule for the Cancel button and the support assistant. */
+export function refundOnCancel(policy, start, now = new Date()) {
+  const hours = FREE_CANCEL_HOURS[policy ?? 'flexible']
+  return hours != null && new Date(start) - now >= hours * 3_600_000
+}
+
 /** Half-open intervals [aStart, aEnd) and [bStart, bEnd) overlap. Back-to-back bookings are allowed. */
 export function rangesOverlap(aStart, aEnd, bStart, bEnd) {
   return aStart < bEnd && bStart < aEnd

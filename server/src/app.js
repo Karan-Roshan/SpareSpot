@@ -1,6 +1,9 @@
 import cors from 'cors'
 import express from 'express'
+import { existsSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import mongoose from 'mongoose'
+import aiRouter from './routes/ai.js'
 import authRouter from './routes/auth.js'
 import bookingsRouter from './routes/bookings.js'
 import listingsRouter from './routes/listings.js'
@@ -28,6 +31,18 @@ export function createApp() {
   app.use('/api/listings', listingsRouter)
   app.use('/api/spots', spotsRouter)
   app.use('/api/bookings', bookingsRouter)
+  app.use('/api/ai', aiRouter) // AI features: natural-language search and smart pricing
+
+  // In production the server also serves the built website (client/dist), so the site and the API share one URL.
+  const clientDist = fileURLToPath(new URL('../../client/dist', import.meta.url))
+  if (existsSync(clientDist)) {
+    app.use(express.static(clientDist))
+    // Any other page (e.g. /find-parking) is a React route: send index.html and let the browser router handle it.
+    app.use((req, res, next) => {
+      if (req.method !== 'GET' || req.path.startsWith('/api')) return next()
+      res.sendFile('index.html', { root: clientDist })
+    })
+  }
 
   app.use((req, res) => res.status(404).json({ error: 'Not found' }))
 
@@ -38,8 +53,9 @@ export function createApp() {
     if (err instanceof mongoose.Error.CastError) return res.status(400).json({ error: `Invalid ${err.path}` })
     if (err instanceof mongoose.Error.ValidationError) return res.status(400).json({ error: err.message })
     const status = err.status || 500
-    if (status >= 500) console.error(err)
-    res.status(status).json({ error: status >= 500 ? 'Something went wrong' : err.message })
+    if (status >= 500 && !err.expose) console.error(err)
+    // Errors marked `expose` (e.g. AI errors) carry a message written for users, so it is shown even for 5xx.
+    res.status(status).json({ error: status >= 500 && !err.expose ? 'Something went wrong' : err.message })
   })
 
   return app

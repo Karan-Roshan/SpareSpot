@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import Icon from '../components/Icon.jsx'
 import { SpotDetailPanel, SpotResultCard } from '../components/find/SpotDetails.jsx'
 import SpotsMap from '../components/find/SpotsMap.jsx'
+import { FILTER_KEYS, filterLabels, filtersFromParams, matchesFilters } from '../lib/aiApi.js'
 import { geocodePlace } from '../lib/places.js'
 import { fetchDrivingRoute, fetchRoadDistances } from '../lib/route.js'
 import { sampleSpots } from '../lib/sampleSpots.js'
@@ -140,13 +141,18 @@ export default function FindParking() {
   // Monthly searches are priced by the month, hourly ones by the hour.
   const [months] = useState(() => (params.get('type') === 'monthly' ? Number(params.get('months')) || 1 : null))
 
-  // Spaces inside the chosen circle.
-  const inArea = useMemo(() => {
+  // Filters from an AI search ("covered, under ₹80/hr"), carried in the address. Removing them shows every space again.
+  const aiFilters = useMemo(() => filtersFromParams(params), [params])
+  const clearAiFilters = () => updateView(Object.fromEntries(FILTER_KEYS.map((k) => [k, null])))
+
+  // Spaces inside the chosen circle (and matching the AI filters, if any).
+  const inCircle = useMemo(() => {
     if (!center) return []
     return result.spots
       .map((s) => ({ ...s, distance: distanceMetres(center, s.approxLocation), roadDistance: roads.byId[s.id] ?? null }))
       .filter((s) => s.distance <= radius)
   }, [result.spots, center, radius, roads])
+  const inArea = useMemo(() => inCircle.filter((s) => matchesFilters(s, aiFilters, monthly)), [inCircle, aiFilters, monthly])
   const spots = useMemo(() => inArea.filter((s) => (show === 'available' ? s.available : show === 'booked' ? !s.available : true)), [inArea, show])
 
   // Closest first. Available spaces always come before booked ones.
@@ -184,6 +190,8 @@ export default function FindParking() {
         ? 'We could not load spaces right now. Please try again in a moment.'
         : inArea.length
           ? 'No spaces match this filter. Try showing all spaces.'
+          : aiFilters && inCircle.length
+            ? `None of the ${inCircle.length} spaces here match your AI filters. Remove a filter to see them.`
           : radius < RADII.at(-1) && result.spots.length
             ? `No spaces within ${radius / 1000} km. Click the 10 km circle to see more.`
             : 'No spaces listed here yet. Try a nearby area, or check back soon.'
@@ -222,6 +230,8 @@ export default function FindParking() {
           ))}
         </div>
       </div>
+
+      {aiFilters && <AiFilterBar filters={aiFilters} monthly={monthly} hidden={inCircle.length - inArea.length} onClear={clearAiFilters} />}
 
       {/* minmax(0, …) columns: never wider than the screen, so wide rows inside (feature tags) scroll within their card */}
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[26rem_minmax(0,1fr)]">
@@ -314,4 +324,29 @@ export default function FindParking() {
 function travelText(spot) {
   const t = spotTravel(spot)
   return `${t.exact ? '' : '≈ '}${formatDistance(t.distance)} · ${t.minutes} min ${travelMode(spot.type).verb}`
+}
+
+/** AI feature 1: what the AI understood from the driver's sentence, and the filters it applied. */
+function AiFilterBar({ filters, monthly, hidden, onClear }) {
+  const labels = filterLabels(filters, monthly)
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-gradient-to-r from-brand-50 to-white px-4 py-3 ring-1 ring-brand-100">
+      <Icon name="sparkles" className="size-4 shrink-0 text-brand-600" />
+      <p className="font-body min-w-0 flex-1 text-sm text-brand-900">
+        <span className="font-bold">AI search: </span>
+        {filters.summary || 'Filters from your search'}
+        {hidden > 0 && <span className="text-mist-500"> · {hidden} space{hidden === 1 ? '' : 's'} hidden by filters</span>}
+      </p>
+      {labels.map((l) => (
+        <span key={l} className="rounded-full bg-white px-2.5 py-1 text-xs font-bold text-brand-700 ring-1 ring-brand-200">
+          {l}
+        </span>
+      ))}
+      {labels.length > 0 && (
+        <button type="button" onClick={onClear} className="flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold text-mist-600 hover:bg-mist-100">
+          <Icon name="close" className="size-3.5" /> Clear filters
+        </button>
+      )}
+    </div>
+  )
 }

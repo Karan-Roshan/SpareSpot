@@ -5,6 +5,7 @@ import { accountMenu } from '../lib/accountMenu.js'
 import Avatar from './Avatar.jsx'
 import Icon from './Icon.jsx'
 import Logo from './Logo.jsx'
+import SupportChat from './SupportChat.jsx'
 import UserMenu from './UserMenu.jsx'
 
 const sideItem = ({ isActive }) =>
@@ -74,6 +75,9 @@ export default function DashboardLayout() {
       <main className={`mx-auto px-4 py-6 pb-12 sm:px-6 lg:px-8 lg:py-8 ${fullWidth ? 'max-w-none' : 'max-w-6xl'}`}>
         <Outlet />
       </main>
+
+      {/* AI support assistant (bottom-right on every signed-in page) */}
+      <SupportChat key={user?.id ?? user?._id ?? 'me'} userId={user?.id ?? user?._id} />
 
       {/* Slide-out menu, the same on every screen size */}
       <div className={`fixed inset-0 z-50 ${open ? '' : 'pointer-events-none'}`} aria-hidden={!open}>

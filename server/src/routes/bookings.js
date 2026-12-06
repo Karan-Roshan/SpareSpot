@@ -2,6 +2,7 @@ import mongoose from 'mongoose'
 import { Router } from 'express'
 import { Booking, Payment, Review, Spot, User } from '../models/index.js'
 import { requireAuth } from '../middleware/auth.js'
+import { refundOnCancel } from '../services/bookingRules.js'
 import { createBooking } from '../services/bookings.js'
 import { refreshSpotRating } from '../services/reviews.js'
 
@@ -86,9 +87,6 @@ router.get('/me', async (req, res, next) => {
   }
 })
 
-// Hours before the start that each policy allows a free cancellation (null: never refunded).
-const FREE_CANCEL_HOURS = { flexible: 1, moderate: 24, strict: null }
-
 // POST /api/bookings/:id/cancel — cancel an upcoming booking. Refunded in full if it's within the space's
 // free-cancellation window, otherwise the host keeps the payment.
 router.post('/:id/cancel', async (req, res, next) => {
@@ -99,8 +97,7 @@ router.post('/:id/cancel', async (req, res, next) => {
     if (booking.status !== 'booked' || booking.start <= new Date()) {
       return res.status(409).json({ error: 'Only upcoming bookings can be cancelled' })
     }
-    const hours = FREE_CANCEL_HOURS[booking.spotId?.cancellation ?? 'flexible']
-    const refunded = hours != null && booking.start - Date.now() >= hours * 3_600_000
+    const refunded = refundOnCancel(booking.spotId?.cancellation, booking.start)
     booking.set({ status: 'cancelled', cancelledAt: new Date(), refunded })
     await booking.save()
     await Payment.updateMany({ bookingId: booking._id }, refunded ? { $set: { status: 'refunded', payoutStatus: 'on_hold' } } : {})

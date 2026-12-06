@@ -6,7 +6,7 @@
 
 A full-stack web app that connects drivers who need parking with people who have an empty parking space, like a house driveway, a society slot, a basement or an office lot.
 
-`React 19` · `Vite` · `Tailwind CSS v4` · `Node.js` · `Express 5` · `MongoDB Atlas` · `MapLibre GL`
+`React 19` · `Vite` · `Tailwind CSS v4` · `Node.js` · `Express 5` · `MongoDB Atlas` · `MapLibre GL` · `Google Gemini AI`
 
 ![Welcome screen](docs/screenshots/01-welcome.png)
 
@@ -25,7 +25,7 @@ A full-stack web app that connects drivers who need parking with people who have
 7. [Backend API (my own)](#7-backend-api-my-own)
 8. [Third-party APIs and services](#8-third-party-apis-and-services)
 9. [Page-by-page guide](#9-page-by-page-guide)
-10. [Smart features (and a note on AI)](#10-smart-features-and-a-note-on-ai)
+10. [AI and smart features](#10-ai-and-smart-features)
 11. [Important business rules](#11-important-business-rules)
 12. [Getting started](#12-getting-started)
 13. [Project structure](#13-project-structure)
@@ -97,6 +97,7 @@ One account can do both, so the same person can book parking and also rent out t
 | **Zod** | Checks every request body before it reaches the database. |
 | **JSON Web Tokens (JWT)** | Keeps users logged in (valid for 30 days). |
 | **Node crypto (HMAC-SHA256)** | Hashes OTP codes so they are never stored in plain text. |
+| **Google Gemini API (free tier)** | Powers the AI features: natural-language search, smart pricing, the listing description writer and the support assistant. Called with plain `fetch`; answers come back as JSON checked against a Zod schema. |
 | **node:test** | Built-in test runner for the booking rules. |
 
 ## 5. Architecture
@@ -293,6 +294,17 @@ Base URL: `/api`. A lock (🔒) means you need to be logged in (`Authorization: 
 | DELETE | `/bookings/:id` 🔒 | Remove a past booking from my list. |
 | POST | `/bookings/:id/review` 🔒 | Rate and review after the booking. |
 | GET | `/bookings/hosting` 🔒 | Bookings on **my** spaces (host view). |
+
+### AI
+
+| Method | Endpoint | What it does |
+| --- | --- | --- |
+| POST | `/ai/parse-search` 🔒 | Turns a sentence like "covered parking near Saket tomorrow 6–9pm under ₹80" into a place, times and filters. |
+| POST | `/ai/price-suggestion` 🔒 | Suggests hourly, daily and monthly prices for a new listing from live spaces nearby, with reasons. |
+| POST | `/ai/listing-description` 🔒 | `kind: description` or `entry`. Rewrites the host's description or entry instructions to be friendly and clear (keeping every fact), or drafts one from the listing details. |
+| POST | `/ai/support` 🔒 | The support assistant. It answers from the signed-in driver's own bookings: gate codes, cancellation and refunds, times. |
+
+Each user can make 30 AI requests every 10 minutes.
 
 ## 8. Third-party APIs and services
 
@@ -533,9 +545,31 @@ On every step:
 - Cards shrink to fit, and wide rows of tags scroll inside the card.
 - Buttons and tabs get smaller on very narrow screens.
 
-## 10. Smart features (and a note on AI)
+## 10. AI and smart features
 
-**To be honest and clear: this project does not use AI or machine learning models.** The "smart" parts are **rule-based logic** that I wrote myself. That makes them predictable, fast, free to run and easy to test. Here is what each one does.
+### AI features (Google Gemini)
+
+SpareSpot uses **Google Gemini** (`gemini-3.5-flash-lite`, on the free tier) for four features that help drivers and hosts. The browser never talks to the AI directly: it calls SpareSpot's server, which holds the API key.
+
+| Feature | Who it helps | What it does | Where the code is |
+| --- | --- | --- | --- |
+| **Natural-language search** | Drivers | On Home, **Search with AI** (beside the **Park at** box, which stays for typing a location by hand) opens a dialog where drivers type or speak what they need in their own words ("covered parking near Saket tomorrow 6 to 9pm under ₹80"). The AI turns it into a place, a time and filters (vehicle, price limit, covered, EV charging, CCTV). The search page shows "AI search: …" with the filters as chips, which can be cleared. | `server/src/services/aiSearch.js`, `client/src/components/AiSearchDialog.jsx`, `client/src/pages/FindParking.jsx` (`AiFilterBar`) |
+| **Listing writer** (description and entry instructions) | Hosts | In *Rent out your space → Location*, it helps with two boxes: the public **description** and the private **entry instructions for drivers** (shown only after booking). The host first writes in their own words, then **Improve with AI** offers a friendlier, easier-to-read version that keeps every fact (with notes on what improved). With nothing written yet, **Write it for me** drafts one from the listing details. The host chooses **Use this** or **Keep mine**. Both come back as one paragraph (never bullet points), and entry instructions keep every gate, floor and slot number. The exact address is never sent, and the entry notes are never used for the public description. | `server/src/services/aiDescription.js`, `client/src/pages/rent-out/steps/StepLocation.jsx` (`AiDescription`) |
+| **Support assistant** | Drivers | An **Ask AI** chat button on every signed-in page answers questions like "Where's my gate code?" or "Can I cancel?". The server loads only that driver's bookings and works out the facts in code (refund or not, free-cancellation deadline, in IST). The AI only explains them and links to the right page. It can't change anything. | `server/src/services/aiSupport.js`, `client/src/components/SupportChat.jsx` |
+| **Smart pricing** | Hosts | In *Rent out your space → Pricing*, **Get AI price** compares live spaces in the host's PIN code and district (median prices, space types, features) and suggests prices with 2–4 reasons and a confidence level. **Use these prices** fills them in, and the host can still edit them. | `server/src/services/aiPricing.js`, `client/src/pages/rent-out/steps/StepPricing.jsx` (`AiPricing`) |
+
+How it is kept reliable:
+
+- **Structured output.** The AI must answer in a fixed JSON shape (a Zod schema), so there is no free text to parse.
+- **Never trust the AI blindly.** Its answers are checked afterwards by `cleanSearch` (times in the past are fixed, end times come after start times, prices are sensible) and `cleanPrices` (prices stay within 0.4×–2.5× of the rule-of-thumb price, and hourly ≤ daily ≤ monthly). These checks, the assistant's booking facts and the description length limit are covered by unit tests in `server/test/ai.test.js`.
+- **Real data, not guesses.** Smart pricing sends the AI real prices from MongoDB. The support assistant gets refund results and deadlines already worked out by the same `refundOnCancel` rule as the Cancel button, so the AI never does the maths.
+- **Privacy.** The assistant only ever sees the signed-in driver's own bookings. The listing writer never sees the exact address, and private entry notes are only used for the entry instructions, never for the public description.
+- **Graceful fallback.** If the AI is unavailable, drivers can still use the normal search form and My bookings, and hosts keep the rule-based suggested prices and their own description.
+- **Cost control.** Requests are login-only, limited per user, and use low effort to stay fast and cheap.
+
+### Rule-based smart features
+
+The other "smart" parts are **rule-based logic** that I wrote myself. That makes them predictable, fast, free to run and easy to test.
 
 | Feature | What it does | How it works |
 | --- | --- | --- |
@@ -549,7 +583,7 @@ On every step:
 
 **Where AI could be added next** (good to mention in an interview):
 
-- **Dynamic pricing.** Learn from past bookings, time of day and demand nearby, and suggest a better price.
+- **Demand-aware pricing.** Feed booking history and time-of-day demand into the smart-pricing prompt.
 - **Demand forecasting.** Tell hosts which hours are likely to be busy.
 - **Smart ranking.** Order results by what a driver is most likely to book (price, distance, rating, past choices).
 - **Photo checks.** Automatically check that uploaded photos really show a parking space.
@@ -601,6 +635,7 @@ Fill in `server/.env`:
 | `MONGODB_DB` | `sparespot` | Database name. It is created automatically. |
 | `JWT_SECRET` | *(long random string)* | Signs login tokens. Make one with `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`. |
 | `CLIENT_ORIGIN` | `http://localhost:5173` | Frontend URL allowed by CORS. |
+| `GEMINI_API_KEY` | `AIza...` | Free Google Gemini API key for the AI features. Get one at aistudio.google.com/apikey (no card needed). Optional: without it the app works and the AI buttons say AI isn't set up. |
 
 ### 3. Add demo data (optional, recommended)
 
@@ -692,7 +727,7 @@ I also tested the UI with headless Chrome (Puppeteer). The tests opened every pa
 | OTP email uses a dev code. | Add an email provider (for example Resend or Amazon SES). |
 | New spaces are approved automatically. | An **admin panel** to verify hosts (KYC) and approve listings. |
 | Gate code is checked by the guard by eye. | QR code check-in and check-out. |
-| Rule-based suggested prices. | AI-based dynamic pricing (see section 10). |
+| AI pricing uses current listing prices only. | Add booking history and demand by time of day to the smart-pricing data (see section 10). |
 | Web only. | Push notifications and a mobile app (PWA). |
 
 ---
@@ -757,7 +792,7 @@ All dates are stored in UTC. Opening hours are in IST, so the rules convert usin
 - Suggested prices for new hosts come from a rule-based formula (type, size, covered, EV).
 
 **Q: Did you use AI?**
-No. The smart features are rule-based on purpose, because they need to be exact and explainable (money and availability). I'd add ML for **dynamic pricing** and **demand forecasting** once there is real booking data to learn from.
+Yes, in four places where it really helps, using Google Gemini (free tier) through my own server. **Natural-language search** turns "covered parking near Saket tomorrow 6–9pm under ₹80" into a place, times and filters. **Smart pricing** compares live listings near a new host's PIN code and suggests prices with reasons. The **description writer** turns a host's rough notes into a friendly listing without adding facts, and the **support assistant** answers questions like "Can I cancel?" from the driver's own bookings, with refunds worked out by my code, not the AI. The AI must answer in a fixed JSON shape, and my code checks every answer (no times in the past, prices within a sensible range) before using it. Anything that must be exact, like availability, double-booking and money, stays rule-based and tested.
 
 **Q: How would you scale it?**
 - Keep the API stateless with JWT, so it can run on many servers behind a load balancer.
@@ -767,7 +802,7 @@ No. The smart features are rule-based on purpose, because they need to be exact 
 - Add a queue for emails and payouts.
 
 **Q: What would you improve?**
-Real payments with Razorpay, an admin and KYC flow, QR check-in, notifications, more automated tests (API and end-to-end), and AI pricing.
+Real payments with Razorpay, an admin and KYC flow, QR check-in, notifications, more automated tests (API and end-to-end), and demand data for AI pricing.
 
 **Q: What was the hardest bug?**
 Overnight bookings. My first version checked only the start day, so a 10 PM to 8 AM booking failed. I rewrote it to split at midnight and added tests for every edge case.
