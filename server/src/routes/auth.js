@@ -20,10 +20,6 @@ router.post('/send-otp', async (req, res, next) => {
     const parsed = login.safeParse(req.body ?? {})
     if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message })
 
-    const deliveryReady = false // TODO: send by email (and SMS for mobile) and flip this on
-    if (!deliveryReady && process.env.NODE_ENV === 'production') {
-      return res.status(503).json({ error: 'Login codes can’t be sent yet' })
-    }
     const isNew = parsed.data.email ? !(await emailExists(parsed.data.email)) : undefined
     const asked = purpose.safeParse(req.body ?? {})
     if (!asked.success) return res.status(400).json({ error: 'purpose must be login or signup' })
@@ -35,8 +31,8 @@ router.post('/send-otp', async (req, res, next) => {
       return res.status(409).json({ error: 'An account already uses this email.', field: 'email', code: 'ACCOUNT_EXISTS' })
     }
     const otp = await issueOtp(parsed.data)
-    // Until email/SMS is wired up, development builds get the code back so it can be shown on screen.
-    res.json({ sent: true, isNew, expiresIn: OTP_TTL_SECONDS, ...(deliveryReady ? {} : { devCode: otp }) })
+    // No email/SMS yet: the code is sent back and shown on screen (in production too).
+    res.json({ sent: true, isNew, expiresIn: OTP_TTL_SECONDS, devCode: otp })
   } catch (err) {
     next(err)
   }
