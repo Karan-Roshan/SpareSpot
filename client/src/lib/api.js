@@ -41,8 +41,9 @@ export async function api(path, { method = 'GET', body, signal, keepalive = fals
   const data = await res.json().catch(() => ({}))
   if (!res.ok) {
     if (res.status === 401 && token) onUnauthorized()
-    // 502–504: the server is restarting or unreachable (the request never reached it).
-    if (res.status >= 502 && res.status <= 504) throw new ApiError('SpareSpot is briefly unavailable. Nothing was charged. Please try again in a moment.', res.status)
+    // 502–504 with no message from SpareSpot: the server is restarting or unreachable (the request never reached it).
+    // A 503 that SpareSpot sent itself (e.g. "The database is not connected") keeps its own message.
+    if (res.status >= 502 && res.status <= 504 && !data.error) throw new ApiError('SpareSpot is briefly unavailable. Nothing was charged. Please try again in a moment.', res.status)
     throw new ApiError(data.error || `Request failed (${res.status})`, res.status, data.field)
   }
   return data
