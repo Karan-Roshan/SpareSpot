@@ -28,10 +28,11 @@ A full-stack web app that connects drivers who need parking with people who have
 10. [AI and smart features](#10-ai-and-smart-features)
 11. [Important business rules](#11-important-business-rules)
 12. [Getting started](#12-getting-started)
-13. [Project structure](#13-project-structure)
-14. [Testing](#14-testing)
-15. [Known limits and what's next](#15-known-limits-and-whats-next)
-16. [Interview guide: how to explain this project](#16-interview-guide-how-to-explain-this-project)
+13. [Deployment (Render)](#13-deployment-render)
+14. [Project structure](#14-project-structure)
+15. [Testing](#15-testing)
+16. [Known limits and what's next](#16-known-limits-and-whats-next)
+17. [Interview guide: how to explain this project](#17-interview-guide-how-to-explain-this-project)
 
 ---
 
@@ -59,7 +60,7 @@ One account can do both, so the same person can book parking and also rent out t
 ## 3. Key features
 
 - **Welcome animation.** A 3D-style parking lot where a car drives in and parks. The app then moves smoothly to the login page by itself after 5 seconds.
-- **Email login with a one-time code (OTP).** No password needed, and the code is stored hashed.
+- **Email login with a one-time code (OTP).** No password needed, and the code is stored hashed. Until an email provider is added, the code is shown on the login screen.
 - **Map search.** Price pins, a 5 km / 10 km radius circle, map or satellite view, and a "use my location" button.
 - **Opening-hours aware search.** Only spaces that are open for the **entire** from–until window are shown, and **overnight bookings** across midnight work.
 - **Real drive time and route.** The route is drawn on the map, with a "Directions" link to Google Maps.
@@ -71,6 +72,7 @@ One account can do both, so the same person can book parking and also rent out t
 - **Saved spaces.** Bookmark a space to find it later.
 - **Host dashboard.** Earnings this month compared with last month, a list of bookings on your spaces with a filter menu, 10 per page, and smooth page changes.
 - **Rent-out wizard.** Six steps, with suggested prices, PIN code lookup, a pin on a map and photos. **Your draft is saved** so you can continue later.
+- **AI features (Google Gemini, free tier).** Search in your own words, smart pricing from nearby listings, an "Improve with AI" listing writer and a support chat assistant. See [section 10](#10-ai-and-smart-features).
 - **Mobile friendly.** Every page was checked at 320 px and 375 px width, with no sideways scrolling.
 
 ## 4. Tech stack
@@ -111,11 +113,12 @@ flowchart LR
 
     subgraph Server["Node.js + Express API"]
         MW["Auth middleware<br/>(verify JWT)"]
-        R["Routes<br/>auth · users · spots · listings · bookings"]
-        S["Services<br/>bookingRules · bookings · reviews · auth"]
+        R["Routes<br/>auth · users · spots · listings · bookings · ai"]
+        S["Services<br/>bookingRules · bookings · reviews · auth<br/>ai · aiSearch · aiPricing · aiDescription · aiSupport"]
     end
 
     DB[("MongoDB Atlas<br/>users · spots · bookings<br/>payments · reviews · otps")]
+    AI["Google Gemini API<br/>(free tier, server only)"]
 
     subgraph Free["Free public services (called from the browser)"]
         T["OpenFreeMap<br/>map tiles"]
@@ -127,6 +130,7 @@ flowchart LR
     end
 
     UI -- "/api/* + Bearer token" --> MW --> R --> S --> DB
+    S -- "AI features" --> AI
     UI --> T & E & P & N & IP & O
     UI <--> LS
 ```
@@ -154,6 +158,7 @@ flowchart LR
 
 - **Thin routes, logic in services.** Routes only read the request and send the response. The rules live in `services/`, so they are easy to test.
 - **Same rule on both sides.** `isOpenFor()` on the client mirrors `checkAvailability()` on the server. The UI shows the right results, and the server still has the final say.
+- **One server, one URL in production.** Express also serves the built React app (`client/dist`), so the site and the API share one address. The client calls `/api/...` with no CORS setup and no API URL to configure. In development, Vite proxies `/api` to the server instead.
 - **Map APIs from the browser.** Map tiles, geocoding and routing are called straight from the client. This keeps the server simple and needs no API keys.
 
 ## 6. Database design (ER diagram)
@@ -308,7 +313,7 @@ Each user can make 30 AI requests every 10 minutes.
 
 ## 8. Third-party APIs and services
 
-All of these are **free and need no API key**.
+All of these are **free**. Only Gemini needs a key, and that key is free too.
 
 | Service | Used for | Where in the app |
 | --- | --- | --- |
@@ -320,6 +325,8 @@ All of these are **free and need no API key**.
 | **OSRM routing** (`routing.openstreetmap.de`) | Road route and drive time. `/route` draws the line; `/table` gives drive times to many spaces at once. | Find parking, space page. |
 | **Google Maps links** (`google.com/maps/dir/`) | Opens turn-by-turn directions. | "Directions" buttons. |
 | **MongoDB Atlas** | Cloud database. | Backend. |
+| **Google Gemini API** (free tier, needs a free key) | The four AI features. | Backend only (`server/src/services/ai.js`). |
+| **Render** (free plan) | Hosting the website and API. | Deployment (section 13). |
 
 ## 9. Page-by-page guide
 
@@ -344,7 +351,7 @@ The first screen a new visitor sees.
 - **Left panel.** "Your parking earns while you work." with three short benefits (book, earn, safe).
 - **Log in / Sign up tabs.** Log in is selected by default.
 - **"Welcome Back" form.** An email field and a **Send code** button.
-- **Code step.** A 6-digit code box, a resend timer and a link to change the email.
+- **Code step.** A 6-digit code box, a resend timer and a link to change the email. The server creates a random 6-digit code and, for now, **shows it on screen** (tap it to fill it in). A wrong code shows *"Wrong code. 4 tries left."*, and the right code logs you in.
 - **"Create an account" link** switches to sign up.
 
 ### 9.3 Sign up (`/signup`)
@@ -366,9 +373,11 @@ The first screen a new visitor sees.
 - **Search card:**
   - **Hourly/Daily** and **Monthly** tabs
   - **Park at** field with live place suggestions (Photon)
+  - **Search with AI** button: describe what you need in your own words (see [section 10](#1-search-with-ai-drivers))
   - **From / Until** date and time pickers
   - **Show parking spaces** button
 - **Six feature tiles** explaining why to use SpareSpot.
+- **AI chat button** (bottom right) opens the support assistant.
 - **"Loved by drivers and hosts"**, a scrolling row of reviews.
 - **"Parking made easy"**, three cards: search, book, park.
 - **About us** with steps 1–3, and the **footer**.
@@ -519,13 +528,15 @@ A **6-step wizard**, with a progress bar on top.
    - blocked dates
 4. **Pricing:**
    - **Suggested** prices (calculated, see section 10) or **manual** prices
+   - **Smart pricing with AI:** prices from live spaces near your PIN code, with reasons
    - hourly, daily and monthly inputs
    - a **"You earn per day"** card after the 15% commission
    - cancellation policy: flexible, moderate or strict
 5. **Location & photos:**
    - PIN code lookup (India Post and Nominatim) and address fields
    - **drag a pin on a map** to the exact spot
-   - access method (guard, open, key, RFID)
+   - access method (guard, open, key, RFID) and entry instructions, with **Improve with AI**
+   - a description, with **Improve with AI** / **Write it for me**
    - photos
 6. **Review.** Check everything, confirm that you have permission to rent the space, then **publish**.
 
@@ -547,25 +558,114 @@ On every step:
 
 ## 10. AI and smart features
 
-### AI features (Google Gemini)
+### AI features (Google Gemini, free tier)
 
-SpareSpot uses **Google Gemini** (`gemini-3.5-flash-lite`, on the free tier) for four features that help drivers and hosts. The browser never talks to the AI directly: it calls SpareSpot's server, which holds the API key.
+SpareSpot has **four AI features**, two for drivers and two for hosts. They all run on **Google Gemini**, using its **free tier**.
 
-| Feature | Who it helps | What it does | Where the code is |
-| --- | --- | --- | --- |
-| **Natural-language search** | Drivers | On Home, **Search with AI** (beside the **Park at** box, which stays for typing a location by hand) opens a dialog where drivers type or speak what they need in their own words ("covered parking near Saket tomorrow 6 to 9pm under ₹80"). The AI turns it into a place, a time and filters (vehicle, price limit, covered, EV charging, CCTV). The search page shows "AI search: …" with the filters as chips, which can be cleared. | `server/src/services/aiSearch.js`, `client/src/components/AiSearchDialog.jsx`, `client/src/pages/FindParking.jsx` (`AiFilterBar`) |
-| **Listing writer** (description and entry instructions) | Hosts | In *Rent out your space → Location*, it helps with two boxes: the public **description** and the private **entry instructions for drivers** (shown only after booking). The host first writes in their own words, then **Improve with AI** offers a friendlier, easier-to-read version that keeps every fact (with notes on what improved). With nothing written yet, **Write it for me** drafts one from the listing details. The host chooses **Use this** or **Keep mine**. Both come back as one paragraph (never bullet points), and entry instructions keep every gate, floor and slot number. The exact address is never sent, and the entry notes are never used for the public description. | `server/src/services/aiDescription.js`, `client/src/pages/rent-out/steps/StepLocation.jsx` (`AiDescription`) |
-| **Support assistant** | Drivers | An **Ask AI** chat button on every signed-in page answers questions like "Where's my gate code?" or "Can I cancel?". The server loads only that driver's bookings and works out the facts in code (refund or not, free-cancellation deadline, in IST). The AI only explains them and links to the right page. It can't change anything. | `server/src/services/aiSupport.js`, `client/src/components/SupportChat.jsx` |
-| **Smart pricing** | Hosts | In *Rent out your space → Pricing*, **Get AI price** compares live spaces in the host's PIN code and district (median prices, space types, features) and suggests prices with 2–4 reasons and a confidence level. **Use these prices** fills them in, and the host can still edit them. | `server/src/services/aiPricing.js`, `client/src/pages/rent-out/steps/StepPricing.jsx` (`AiPricing`) |
+#### Which AI and why it's free
 
-How it is kept reliable:
+| | |
+| --- | --- |
+| **AI provider** | Google Gemini API ([aistudio.google.com](https://aistudio.google.com/apikey)) |
+| **Model** | `gemini-3.5-flash-lite` (can be changed with `GEMINI_MODEL` in `server/.env`) |
+| **Cost** | **₹0.** The free tier needs only a Google account, no credit card. |
+| **Free-tier limits** | Google limits requests per minute and per day. That is plenty for a demo or portfolio project. |
+| **How it's called** | Plain `fetch` to Google's REST API from `server/src/services/ai.js`. No extra SDK is installed. |
+| **Key** | `GEMINI_API_KEY` lives only on the server. The browser never sees it. |
 
-- **Structured output.** The AI must answer in a fixed JSON shape (a Zod schema), so there is no free text to parse.
-- **Never trust the AI blindly.** Its answers are checked afterwards by `cleanSearch` (times in the past are fixed, end times come after start times, prices are sensible) and `cleanPrices` (prices stay within 0.4×–2.5× of the rule-of-thumb price, and hourly ≤ daily ≤ monthly). These checks, the assistant's booking facts and the description length limit are covered by unit tests in `server/test/ai.test.js`.
-- **Real data, not guesses.** Smart pricing sends the AI real prices from MongoDB. The support assistant gets refund results and deadlines already worked out by the same `refundOnCancel` rule as the Cancel button, so the AI never does the maths.
-- **Privacy.** The assistant only ever sees the signed-in driver's own bookings. The listing writer never sees the exact address, and private entry notes are only used for the entry instructions, never for the public description.
-- **Graceful fallback.** If the AI is unavailable, drivers can still use the normal search form and My bookings, and hosts keep the rule-based suggested prices and their own description.
-- **Cost control.** Requests are login-only, limited per user, and use low effort to stay fast and cheap.
+> **Region note:** Google's free tier does not accept requests from some server locations. On Render, the Singapore region was refused (`400 FAILED_PRECONDITION`), and **US regions work**. See [section 13](#13-deployment-render).
+
+#### How it works (every AI feature follows the same path)
+
+```mermaid
+sequenceDiagram
+    participant U as Browser (React)
+    participant S as SpareSpot server
+    participant DB as MongoDB
+    participant G as Google Gemini (free)
+
+    U->>S: POST /api/ai/... (with login token)
+    S->>S: Check login, check input (Zod), check the per-user limit (30 per 10 min)
+    S->>DB: Load real data if needed (nearby prices, the driver's bookings)
+    S->>G: Instructions + data + the JSON shape the answer must have
+    G-->>S: Answer as JSON
+    S->>S: Check the JSON against the Zod schema, then clean it with my own rules
+    S-->>U: Safe, checked result
+```
+
+1. **One gateway.** `server/src/services/ai.js` (`askAI()`) is the only file that talks to Gemini. Each feature passes a **Zod schema**. It is turned into a JSON Schema, so Gemini must answer in exactly that shape.
+2. **Check the answer.** The JSON is parsed and checked against the same schema. A wrong shape is never used.
+3. **Fix the answer with rules.** Each feature then runs its own cleaning function. For example, `cleanSearch` fixes times in the past, and `cleanPrices` keeps prices sensible.
+4. **Friendly errors.** If Google is busy (`500`/`503`), the server **retries up to 3 times**. Any other failure becomes a short message with Google's error code, such as *"The AI could not answer right now (error 503 UNAVAILABLE)"*. That makes problems easy to diagnose without reading server logs.
+
+#### 1. Search with AI (drivers)
+
+<p>
+<img src="docs/screenshots/18-ai-search-dialog.png" width="49%" alt="Search with AI dialog">
+<img src="docs/screenshots/19-ai-search-results.png" width="49%" alt="AI search results with filter chips">
+</p>
+
+**What it does:** on Home, **Search with AI** opens a box where drivers type, or speak, what they need in their own words. Example: *"Parking with EV charging near Cyber Hub tomorrow 10am to 2pm"*.
+
+**How it works:**
+1. The browser sends the sentence and the driver's local time to `POST /api/ai/parse-search`.
+2. Gemini returns a place, a time window (hourly) or a start date and length (monthly), and filters: vehicle, maximum price, covered, EV charging and CCTV.
+3. `cleanSearch()` makes it safe. A start in the past moves to the next half hour, the end must come after the start, a stay is at most 30 days, and nonsense prices are dropped.
+4. The results page opens with an **"AI search: …"** bar and the filters as chips. **Clear filters** removes them.
+
+**Code:** `server/src/services/aiSearch.js`, `client/src/components/AiSearchDialog.jsx`, `client/src/pages/FindParking.jsx` (`AiFilterBar`)
+
+#### 2. Smart pricing (hosts)
+
+![Smart pricing with AI](docs/screenshots/20-ai-pricing.png)
+
+**What it does:** in *Rent out your space → Pricing*, **Get AI price** suggests hourly, daily and monthly prices based on real spaces nearby.
+
+**How it works:**
+1. The server finds live listings in the same **PIN code and district** in MongoDB and works out the **median prices**.
+2. It sends those real numbers and the new space's details (type, vehicle size, covered, EV, CCTV) to Gemini.
+3. Gemini returns prices, a headline, 2–4 reasons and a confidence level.
+4. `cleanPrices()` keeps every price within **0.4×–2.5×** of the rule-of-thumb price and makes sure **hourly ≤ daily ≤ monthly**.
+5. The card shows the prices next to the **area's typical prices**. **Use these prices** fills them in, and the host can still edit them.
+
+**Code:** `server/src/services/aiPricing.js`, `client/src/pages/rent-out/steps/StepPricing.jsx` (`AiPricing`)
+
+#### 3. Listing writer: "Improve with AI" (hosts)
+
+![AI listing writer](docs/screenshots/21-ai-listing-writer.png)
+
+**What it does:** in *Rent out your space → Location*, it rewrites the host's rough notes into one clear, friendly paragraph. It works for two boxes: the public **description** and the private **entry instructions** (shown to drivers only after booking).
+
+**How it works:**
+1. The host writes in their own words, then clicks **Improve with AI**. With an empty box, **Write it for me** drafts one from the listing details instead.
+2. Gemini rewrites the text **without adding facts**. Gate, floor and slot numbers stay exactly the same.
+3. The suggestion shows short notes on what improved. The host picks **Use this**, **Keep mine** or **Try again**.
+4. The exact address is never sent to the AI, and private entry notes are never used in the public description.
+
+**Code:** `server/src/services/aiDescription.js`, `client/src/pages/rent-out/steps/StepLocation.jsx` (`AiDescription`)
+
+#### 4. Support chat assistant (drivers)
+
+![AI support chat](docs/screenshots/22-ai-support-chat.png)
+
+**What it does:** an **AI** chat button on every signed-in page. It answers questions like *"Can I cancel my next booking and get a refund?"* or *"Where's my gate code?"*. Drivers can type, or speak and listen to replies.
+
+**How it works:**
+1. The server loads **only the signed-in driver's own bookings**.
+2. **My code works out the facts first:** refund or not, the free-cancellation deadline in IST, and the amounts. It uses the same `refundOnCancel` rule as the Cancel button.
+3. Gemini only **explains** those facts in plain words, and can add a button to the right page, such as *Open My bookings*.
+4. It **can't change anything**, and it never sees other users' data.
+
+**Code:** `server/src/services/aiSupport.js`, `client/src/components/SupportChat.jsx`
+
+#### How it is kept reliable and safe
+
+- **Structured output.** Gemini must answer in a fixed JSON shape (a Zod schema), so there is no free text to parse.
+- **Never trust the AI blindly.** Every answer is checked and cleaned by my own code: `cleanSearch`, `cleanPrices`, length limits and booking facts. These are covered by **28 unit tests** in `server/test/ai.test.js`.
+- **Real data, not guesses.** Pricing uses real prices from MongoDB, and the assistant gets refund results already worked out by code.
+- **Privacy.** The assistant sees only the signed-in driver's bookings. The listing writer never sees the exact address.
+- **Graceful fallback.** If the AI is down, the normal search form, rule-based suggested prices and the host's own text all still work.
+- **Free-quota protection.** AI is login-only and limited to **30 requests per user every 10 minutes**. Busy errors are retried automatically.
 
 ### Rule-based smart features
 
@@ -597,7 +697,8 @@ The other "smart" parts are **rule-based logic** that I wrote myself. That makes
 | Driver booking fee | ₹10 per booking |
 | Host commission | 15% of the space price |
 | Timezone for opening hours | India Standard Time (IST) |
-| OTP | 6 digits, valid for 5 minutes, at most 5 tries, stored hashed |
+| OTP | 6 digits, valid for 5 minutes, at most 5 tries, stored hashed, shown on screen (no email yet) |
+| AI requests | 30 per user every 10 minutes |
 | Login token | JWT, valid for 30 days |
 | Gate code | 4 digits, shown only to the driver who booked |
 | Reviews | One per booking, 1–5 stars |
@@ -635,7 +736,8 @@ Fill in `server/.env`:
 | `MONGODB_DB` | `sparespot` | Database name. It is created automatically. |
 | `JWT_SECRET` | *(long random string)* | Signs login tokens. Make one with `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`. |
 | `CLIENT_ORIGIN` | `http://localhost:5173` | Frontend URL allowed by CORS. |
-| `GEMINI_API_KEY` | `AIza...` | Free Google Gemini API key for the AI features. Get one at aistudio.google.com/apikey (no card needed). Optional: without it the app works and the AI buttons say AI isn't set up. |
+| `GEMINI_API_KEY` | `AQ...` or `AIza...` | Free Google Gemini API key for the AI features. Get one at aistudio.google.com/apikey (no card needed). Optional: without it the app works and the AI buttons say AI isn't set up. |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Optional. Which Gemini model to use. |
 
 ### 3. Add demo data (optional, recommended)
 
@@ -664,7 +766,7 @@ cd client && npm run dev
 
 Open **http://localhost:5173**. You will see the welcome animation, then the login page.
 
-> **Logging in during development:** no email provider is set up yet, so the API returns the 6-digit code as `devCode`. The login page shows it, and you can tap it to fill it in. In production the server refuses to send codes until a real email provider is added.
+> **Logging in:** no email provider is set up yet, so the API returns the 6-digit code as `devCode`, **in development and in production**. The login page shows it, and you can tap it to fill it in. This is fine for a demo, but anyone who knows a user's email could log in as them. Add real email delivery before real users sign up (see section 16).
 
 ### Other commands
 
@@ -675,7 +777,57 @@ Open **http://localhost:5173**. You will see the welcome animation, then the log
 | `client` | `npm run build` | Production build into `client/dist`. |
 | `client` | `npm run lint` | Lint the code (oxlint). |
 
-## 13. Project structure
+## 13. Deployment (Render)
+
+The whole app runs as **one free Web Service on [Render](https://render.com)**. Express serves both the API (`/api/...`) and the built React site (`client/dist`), so everything lives at one URL.
+
+### Steps
+
+1. **Push the code to GitHub.** `.env` is in `.gitignore`, so keys are never pushed.
+2. **Let Render reach MongoDB Atlas.** In Atlas → **Network Access** → **Add IP Address** → **Allow Access from Anywhere** (`0.0.0.0/0`). Render's free plan has no fixed IP.
+3. **Create the service.** In Render → **New +** → **Web Service** → choose the GitHub repo, then fill in:
+
+| Field | Value |
+| --- | --- |
+| Region | **A US region (e.g. Virginia)**, not Singapore (the Gemini free tier refuses Singapore, see below) |
+| Branch | `main` |
+| Root Directory | *(leave empty)* |
+| Runtime | Node |
+| Build Command | `npm install --prefix server && npm install --include=dev --prefix client && npm run build --prefix client` |
+| Start Command | `npm start --prefix server` |
+| Instance Type | Free |
+| Health Check Path | `/api/health` |
+
+4. **Add environment variables** (Environment → *Add from .env* works too):
+
+| Key | Value |
+| --- | --- |
+| `MONGODB_URI` | Atlas connection string |
+| `MONGODB_DB` | `sparespot` |
+| `JWT_SECRET` | long random string |
+| `GEMINI_API_KEY` | free Gemini key |
+| `NODE_VERSION` | `24` (Render only, not needed locally) |
+
+Don't set `PORT`, because Render sets it.
+
+5. **Deploy** and wait about 3–5 minutes. The logs should end with `Connected to MongoDB database "sparespot"` and `SpareSpot API on ...`.
+6. **Check it:** `/api/health` should say `"db":"connected"`. Then log in, try **Search with AI**, and refresh on an inner page such as `/search`, which should still load.
+
+Every `git push` to `main` redeploys the site automatically.
+
+### Problems I hit, and the fixes
+
+| What I saw | Cause | Fix |
+| --- | --- | --- |
+| Build failed: `Could not read package.json ... /clientyarn/package.json` | Render's box was pre-filled with `yarn`, and it got stuck onto the end of the build command. | Paste the exact build command again. |
+| *"Login codes can't be sent yet"* | Render runs with `NODE_ENV=production`, and production refused to show the code. | The code is now shown on screen in production too (until email is added). |
+| *"The AI could not answer right now (error 400 FAILED_PRECONDITION)"* | Google's free tier refused requests from Render's **Singapore** region. | Recreate the service in a **US region**. A region can't be changed after creation. |
+| `gemini-2.5-flash is no longer available to new users` | Old model name. | Default model changed to `gemini-3.5-flash-lite`. |
+| *"SpareSpot is briefly unavailable"* hid the real error | The client turned every 502–504 into one generic message. | The client now shows the server's own message when there is one. |
+
+> **Free plan note:** the service sleeps after 15 minutes without visitors. The next visit wakes it in about 30–60 seconds, so open the site a minute before a demo.
+
+## 14. Project structure
 
 ```
 SpareSpot/
@@ -690,22 +842,25 @@ SpareSpot/
 │       └── index.css           # Tailwind theme and animations
 ├── server/                     # Express backend
 │   ├── src/
-│   │   ├── routes/             # auth, users, spots, listings, bookings
+│   │   ├── routes/             # auth, users, spots, listings, bookings, ai
 │   │   ├── services/           # Business logic (bookingRules, bookings, reviews, auth)
+│   │   │                       # + AI: ai (Gemini gateway), aiSearch, aiPricing, aiDescription, aiSupport
 │   │   ├── models/             # Mongoose schemas
 │   │   ├── middleware/         # JWT auth
-│   │   ├── app.js              # Express app setup
+│   │   ├── app.js              # Express app setup (also serves client/dist in production)
 │   │   └── index.js            # Connect to MongoDB and start the server
 │   ├── scripts/seedDemo.js     # Demo data
-│   └── test/                   # node:test tests
+│   └── test/                   # node:test tests (booking rules + AI checks)
 └── docs/screenshots/           # Images used in this README
 ```
 
-## 14. Testing
+## 15. Testing
 
 ```bash
 cd server && npm test
 ```
+
+There are **50 tests** in all.
 
 `server/test/bookingRules.test.js` has **22 tests** for the most important logic:
 
@@ -717,14 +872,22 @@ cd server && npm test
 - pricing: charged per started hour, monthly rate × months, and the commission split
 - the 4-digit gate code
 
+`server/test/ai.test.js` has **28 tests** that check the AI answers are cleaned correctly:
+
+- `cleanSearch`: times in the past, missing end times, a 30-day cap, bad prices, monthly searches
+- `cleanPrices`: rounding, only the booking types offered, the 0.4×–2.5× range, hourly ≤ daily ≤ monthly
+- `marketStats` (median prices), the listing writer's length limit, and the support assistant's refund rules
+
 I also tested the UI with headless Chrome (Puppeteer). The tests opened every page at phone widths (320 px and 375 px) and confirmed that nothing was wider than the screen.
 
-## 15. Known limits and what's next
+## 16. Known limits and what's next
 
 | Now | Next |
 | --- | --- |
 | Payments run in **test mode**. | Connect **Razorpay** (the `Payment` model already has a `razorpayOrderId` field) and pay hosts out automatically. |
-| OTP email uses a dev code. | Add an email provider (for example Resend or Amazon SES). |
+| The login code is **shown on screen** (no email yet). | Send it by email. On Render's free plan SMTP is blocked, so use an HTTP email API such as **Brevo** (free, 300 emails/day) or Resend. |
+| AI runs on Gemini's **free tier** (rate limits, some regions refused). | Add a backup model for busy times, or move to a paid tier for real traffic. |
+| Render's free plan **sleeps** after 15 minutes idle (first visit takes ~30–60 s). | A paid instance, or a scheduled ping, keeps it awake. |
 | New spaces are approved automatically. | An **admin panel** to verify hosts (KYC) and approve listings. |
 | Gate code is checked by the guard by eye. | QR code check-in and check-out. |
 | AI pricing uses current listing prices only. | Add booking history and demand by time of day to the smart-pricing data (see section 10). |
@@ -732,7 +895,7 @@ I also tested the UI with headless Chrome (Puppeteer). The tests opened every pa
 
 ---
 
-## 16. Interview guide: how to explain this project
+## 17. Interview guide: how to explain this project
 
 ### 30-second pitch
 
@@ -773,7 +936,7 @@ I also tested the UI with headless Chrome (Puppeteer). The tests opened every pa
 Spaces have nested, flexible data like opening hours, features and photos. MongoDB also has a built-in **geo index** for "near me" search and supports **transactions** for safe booking. The relations are simple, so references with `ObjectId` work well.
 
 **Q: How does login work? Is it secure?**
-1. The user enters their email, and the server creates a 6-digit code.
+1. The user enters their email, and the server creates a random 6-digit code. For this demo the code is shown on screen. In a real launch it would be emailed.
 2. Only an **HMAC-SHA256 hash** of the code is stored. It expires in 5 minutes (a TTL index deletes it) and allows at most 5 tries.
 3. On success the server signs a **JWT**, which the client sends as a Bearer token on each request.
 4. The auth middleware checks it on protected routes.
@@ -809,11 +972,12 @@ Overnight bookings. My first version checked only the start day, so a 10 PM to 8
 
 ### Numbers to remember
 
-- **8** MongoDB collections and **23** API endpoints.
+- **8** MongoDB collections and **27** API endpoints (including **4** AI endpoints).
 - **13** pages, including the welcome page.
 - **52** demo spaces across Delhi and Gurugram, each with its own photos.
-- **22** unit tests on booking rules.
-- **6** free external services, with **0** paid API keys.
+- **50** unit tests: **22** on booking rules and **28** on AI answer checks.
+- **4** AI features on Google Gemini's free tier.
+- **8** free external services, with **0** paid API keys.
 - 15% commission, ₹10 fee, 30-minute shortest booking.
 
 ---
