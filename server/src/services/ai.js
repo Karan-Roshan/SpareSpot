@@ -95,7 +95,9 @@ function toAiError(status, body) {
   }
   if (status === 429) return new AiError('The AI is busy right now. Please try again in a minute.', 429)
   console.error(`AI request failed (${status}):`, message)
-  return new AiError('The AI could not answer right now. Please try again.', 502)
+  // The code (e.g. "503 UNAVAILABLE") is Google's, not secret, and tells us why without digging through server logs.
+  const code = [status, body?.error?.status].filter(Boolean).join(' ')
+  return new AiError(`The AI could not answer right now (error ${code}). Please try again.`, 502)
 }
 
 /*
